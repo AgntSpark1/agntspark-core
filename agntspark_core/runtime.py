@@ -225,7 +225,16 @@ class AgentRuntime:
 
         try:
             net_settings = container.attrs.get("NetworkSettings", {})
-            ip_address = net_settings.get("IPAddress") or None
+            # The top-level IPAddress is only filled in for the default bridge;
+            # on a user-defined network (what docker_network always is) the
+            # address lives under Networks.<name>.
+            networks = net_settings.get("Networks") or {}
+            ip_address = (
+                (networks.get(self.settings.docker_network) or {}).get("IPAddress")
+                or net_settings.get("IPAddress")
+                or next((n.get("IPAddress") for n in networks.values() if n.get("IPAddress")), None)
+                or None
+            )
             ports_raw = net_settings.get("Ports", {})
             for port_key, bindings in ports_raw.items():
                 if bindings and isinstance(bindings, list):

@@ -72,6 +72,25 @@ class TestDeploy:
         with pytest.raises(ScalingError):
             runtime.deploy(agent_config, replicas=0)
 
+    def test_ip_address_read_from_user_defined_network(self, runtime, mock_docker, agent_config) -> None:
+        # Docker leaves the top-level IPAddress empty for user-defined networks.
+        container = _make_mock_container("fed789", "agntspark-test-agent-0", "test-agent")
+        container.attrs = {
+            "NetworkSettings": {
+                "IPAddress": "",
+                "Ports": {},
+                "Networks": {
+                    "bridge": {"IPAddress": ""},
+                    runtime.settings.docker_network: {"IPAddress": "172.20.0.7"},
+                },
+            }
+        }
+        mock_docker.containers.run.return_value = container
+
+        [info] = runtime.deploy(agent_config)
+
+        assert info.ip_address == "172.20.0.7"
+
 
 class TestLogs:
     def test_get_logs_parses_docker_timestamped_lines(self, runtime, mock_docker, agent_config) -> None:
