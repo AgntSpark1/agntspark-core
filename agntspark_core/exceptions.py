@@ -50,8 +50,14 @@ class AgntSparkError(Exception):
 class ConfigError(AgntSparkError):
     """Raised when configuration is missing, invalid, or cannot be loaded."""
 
-    def __init__(self, message: str = "", *, details: dict[str, Any] | None = None) -> None:
-        super().__init__(message, code="CONFIG_ERROR", details=details)
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        code: str = "CONFIG_ERROR",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
 
 
 class ConfigFileNotFoundError(ConfigError):
@@ -71,8 +77,14 @@ class ConfigFileNotFoundError(ConfigError):
 class AgentError(AgntSparkError):
     """Base class for all agent-related errors."""
 
-    def __init__(self, message: str = "", *, details: dict[str, Any] | None = None) -> None:
-        super().__init__(message, code="AGENT_ERROR", details=details)
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        code: str = "AGENT_ERROR",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
 
 
 class AgentNotInitializedError(AgentError):
@@ -136,8 +148,14 @@ class AgentTimeoutError(AgentError):
 class LLMError(AgntSparkError):
     """Base class for LLM provider errors."""
 
-    def __init__(self, message: str = "", *, details: dict[str, Any] | None = None) -> None:
-        super().__init__(message, code="LLM_ERROR", details=details)
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        code: str = "LLM_ERROR",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
 
 
 class LLMProviderNotConfiguredError(LLMError):
@@ -177,8 +195,14 @@ class LLMResponseError(LLMError):
 class RuntimeError_(AgntSparkError):  # noqa: N818 — avoid shadowing builtin
     """Base class for container-runtime errors."""
 
-    def __init__(self, message: str = "", *, details: dict[str, Any] | None = None) -> None:
-        super().__init__(message, code="RUNTIME_ERROR", details=details)
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        code: str = "RUNTIME_ERROR",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
 
 
 class ContainerNotFoundError(RuntimeError_):
@@ -216,8 +240,14 @@ class ScalingError(RuntimeError_):
 class OrchestrationError(AgntSparkError):
     """Base class for multi-agent orchestration errors."""
 
-    def __init__(self, message: str = "", *, details: dict[str, Any] | None = None) -> None:
-        super().__init__(message, code="ORCHESTRATION_ERROR", details=details)
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        code: str = "ORCHESTRATION_ERROR",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
 
 
 class OrchestratorPipelineError(OrchestrationError):
@@ -237,8 +267,14 @@ class OrchestratorPipelineError(OrchestrationError):
 class AuthError(AgntSparkError):
     """Base class for authentication and authorisation errors."""
 
-    def __init__(self, message: str = "", *, details: dict[str, Any] | None = None) -> None:
-        super().__init__(message, code="AUTH_ERROR", details=details)
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        code: str = "AUTH_ERROR",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
 
 
 class AuthenticationError(AuthError):
