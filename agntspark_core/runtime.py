@@ -19,13 +19,13 @@ from typing import Any
 
 import structlog
 
-from .config import AgentConfig, ResourceLimits, RuntimeSettings
+from . import metrics as _metrics
+from .config import AgentConfig, RuntimeSettings
 from .exceptions import (
     ContainerNotFoundError,
     ContainerStartError,
     ScalingError,
 )
-from . import metrics as _metrics
 
 log = structlog.get_logger(__name__)
 
@@ -130,8 +130,14 @@ class AgentRuntime:
         *,
         replicas: int = 1,
         env: dict[str, str] | None = None,
+        image: str | None = None,
     ) -> list[ContainerInfo]:
-        """Deploy an agent container with the specified number of replicas."""
+        """Deploy an agent container with the specified number of replicas.
+
+        ``image`` overrides ``self.settings.docker_image`` for this
+        deployment — callers (e.g. a control plane) use this to run a
+        per-agent image rather than the single global default.
+        """
         if replicas < 1:
             raise ScalingError("replicas must be >= 1")
 
@@ -144,7 +150,7 @@ class AgentRuntime:
 
         containers: list[ContainerInfo] = []
         for i in range(replicas):
-            container = self._create_and_start_container(config, i, env)
+            container = self._create_and_start_container(config, i, env, image)
             containers.append(container)
 
         self._containers[config.agent_id or config.name] = containers
@@ -163,6 +169,7 @@ class AgentRuntime:
         config: AgentConfig,
         replica_idx: int,
         env: dict[str, str] | None,
+        image: str | None = None,
     ) -> ContainerInfo:
         docker = self._get_docker()
         agent_id = config.agent_id or config.name
@@ -179,13 +186,11 @@ class AgentRuntime:
         if env:
             container_env.update(env)
 
-        # Build resource constraints
-        resources = self._build_resource_spec(config.resources)
         ports = {"8080/tcp": None}  # dynamic port
 
         try:
             container = docker.containers.run(
-                image=self.settings.docker_image,
+                image=image or self.settings.docker_image,
                 name=container_name,
                 environment=container_env,
                 network=self.settings.docker_network,
@@ -206,13 +211,6 @@ class AgentRuntime:
         container_info = self._build_container_info(container, agent_id, config.name)
         log.info("Container started", container_id=container_info.container_id, name=container_name)
         return container_info
-
-    def _build_resource_spec(self, limits: ResourceLimits) -> dict[str, Any]:
-        return {
-            "mem_limit": limits.memory_limit,
-            "cpu_quota": int(float(limits.cpu_limit) * 100000),
-            "cpu_period": 100000,
-        }
 
     def _build_container_info(
         self,
@@ -322,6 +320,80 @@ class AgentRuntime:
                     return c
         raise ContainerNotFoundError(container_id)
 
+    def get_logs(
+        self,
+        agent_id: str,
+        *,
+        replica_id: str | None = None,
+        tail: int = 100,
+    ) -> list[dict[str, Any]]:
+        """Fetch recent log lines for an agent's container(s).
+
+        Returns a list of ``{"replica_id", "timestamp", "message"}`` dicts,
+        newest last. When ``replica_id`` is omitted, logs from every replica
+        are merged and sorted by timestamp.
+        """
+        containers = self._containers.get(agent_id, [])
+        if replica_id is not None:
+            containers = [c for c in containers if c.container_id == replica_id]
+        if not containers:
+            raise ContainerNotFoundError(replica_id or agent_id)
+
+        docker = self._get_docker()
+        entries: list[dict[str, Any]] = []
+        for c_info in containers:
+            try:
+                container = docker.containers.get(c_info.container_id)
+                raw = container.logs(tail=tail, timestamps=True).decode("utf-8", errors="replace")
+            except Exception as exc:
+                log.warning("Failed to fetch logs", container_id=c_info.container_id, error=str(exc))
+                continue
+
+            for line in raw.splitlines():
+                if not line:
+                    continue
+                # Docker prefixes each line with an RFC3339 timestamp + a space.
+                timestamp, _, message = line.partition(" ")
+                entries.append(
+                    {
+                        "replica_id": c_info.container_id,
+                        "timestamp": timestamp,
+                        "message": message,
+                    }
+                )
+
+        entries.sort(key=lambda e: e["timestamp"])
+        return entries
+
+    # ── Reconciliation ─────────────────────────────────────────────
+
+    def reconcile(self) -> int:
+        """Rebuild in-memory container tracking from live Docker state.
+
+        Call this once at process startup (e.g. after a control-plane
+        restart) so previously-deployed agents aren't orphaned — the
+        runtime otherwise only knows about containers it started in this
+        process's lifetime. Matches containers by the ``agntspark.agent_id``
+        label this runtime always sets. Returns the number of agents found.
+        """
+        docker = self._get_docker()
+        self._containers.clear()
+
+        for container in docker.containers.list(all=True, filters={"label": "agntspark.agent_id"}):
+            container.reload()
+            agent_id = container.labels.get("agntspark.agent_id")
+            name = container.labels.get("agntspark.name", agent_id)
+            if not agent_id:
+                continue
+            info = self._build_container_info(container, agent_id, name)
+            self._containers.setdefault(agent_id, []).append(info)
+
+        for agent_id, containers in self._containers.items():
+            containers.sort(key=lambda c: c.name)
+            log.info("Reconciled agent", agent_id=agent_id, replicas=len(containers))
+
+        return len(self._containers)
+
     # ── Health monitoring ─────────────────────────────────────────
 
     def health_check(self, agent_id: str) -> dict[str, Any]:
@@ -372,7 +444,6 @@ class AgentRuntime:
             stats = container.stats(stream=False)
             # Memory
             mem_usage = stats.get("memory_stats", {}).get("usage", 0)
-            mem_limit = stats.get("memory_stats", {}).get("limit", 1) or 1
             c_info.memory_mb = round(mem_usage / (1024 * 1024), 2)
 
             # CPU
@@ -430,6 +501,33 @@ class AgentRuntime:
         elif avg_cpu < self.settings.scale_target_cpu * 0.3 and current_replicas > self.settings.min_replicas:
             return self._scale_down(agent_id)
         return DeploymentStatus.DEPLOYED
+
+    def scale(self, agent_id: str, direction: str, count: int = 1) -> DeploymentStatus:
+        """Manually scale an agent up or down by ``count`` replicas.
+
+        Unlike :meth:`auto_scale`, this ignores the CPU-based cooldown and
+        threshold logic — it's driven by an explicit operator/API request.
+        Returns the status of the *last* replica change applied.
+        """
+        if direction not in ("up", "down"):
+            raise ScalingError(f"Invalid scale direction: {direction!r} (expected 'up' or 'down').")
+        if count < 1:
+            raise ScalingError("count must be >= 1")
+
+        containers = self._containers.get(agent_id, [])
+        if not containers:
+            raise ScalingError(f"Cannot scale {agent_id!r}: no existing containers.")
+
+        status = DeploymentStatus.DEPLOYED
+        for _ in range(count):
+            if direction == "up":
+                current = len(self._containers.get(agent_id, []))
+                status = self._scale_up(agent_id, current + 1)
+            else:
+                if len(self._containers.get(agent_id, [])) <= 1:
+                    break
+                status = self._scale_down(agent_id)
+        return status
 
     def _scale_up(self, agent_id: str, target: int) -> DeploymentStatus:
         """Add a replica for the given agent."""
