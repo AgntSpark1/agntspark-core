@@ -9,14 +9,12 @@ from agntspark_core import (
     AgentAlreadyRunningError,
     AgentConfig,
     AgentHealthCheckError,
-    AgentNotInitializedError,
     AgentNotRunningError,
     AgentState,
     LLMConfig,
     LLMProvider,
 )
 from agntspark_core.agent import ConversationMemory, Message, ToolResult
-
 
 # ── Fixtures ──────────────────────────────────────────────────────────
 
@@ -245,7 +243,7 @@ class TestAgentRun:
 
         # First call returns the tool-call JSON, second returns final
         mock_llm.response = "The answer is 3."
-        response = agent_with_mock.run("Add 1 and 2")
+        agent_with_mock.run("Add 1 and 2")
         # The mock returns the fixed response; the tool call is parsed
         # and a second LLM call is made.
         assert mock_llm.call_count == 2

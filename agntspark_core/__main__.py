@@ -33,11 +33,13 @@ def main() -> int:
 
     if args.command == "version":
         from . import __version__
+
         print(f"agntspark-core v{__version__}")
         return 0
 
     if args.command == "metrics":
         from .metrics import export
+
         print(export().decode())
         return 0
 

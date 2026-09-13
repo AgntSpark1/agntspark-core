@@ -7,19 +7,20 @@ instances, routing messages between them according to the selected
 
 from __future__ import annotations
 
-import asyncio
 import time
-from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
-from enum import Enum
+from typing import TYPE_CHECKING, Any
 
 import structlog
 
-from .agent import Agent
-from .config import OrchestrationMode
-from .exceptions import OrchestratorPipelineError, OrchestrationError
 from . import metrics as _metrics
+from .config import OrchestrationMode
+from .exceptions import OrchestrationError, OrchestratorPipelineError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from .agent import Agent
 
 log = structlog.get_logger(__name__)
 
@@ -429,10 +430,7 @@ class AgentOrchestrator:
         self.context = SharedContext()
 
     def __repr__(self) -> str:
-        return (
-            f"AgentOrchestrator(mode={self.mode.value}, "
-            f"agents={len(self.agents)})"
-        )
+        return f"AgentOrchestrator(mode={self.mode.value}, agents={len(self.agents)})"
 
 
 __all__ = [

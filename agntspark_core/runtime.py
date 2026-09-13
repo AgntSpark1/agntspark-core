@@ -113,6 +113,7 @@ class AgentRuntime:
         if self._docker is None:
             try:
                 import docker
+
                 self._docker = docker.DockerClient(base_url=self.settings.docker_socket)
             except ImportError as exc:
                 raise ImportError(
@@ -267,7 +268,9 @@ class AgentRuntime:
                 stopped.append(c_info.container_id)
                 log.info("Container stopped", container_id=c_info.container_id)
             except Exception as exc:
-                log.error("Failed to stop container", container_id=c_info.container_id, error=str(exc))
+                log.error(
+                    "Failed to stop container", container_id=c_info.container_id, error=str(exc)
+                )
 
         _metrics.CONTAINER_COUNT.dec(len(stopped))
         return stopped
@@ -286,7 +289,11 @@ class AgentRuntime:
                 if "not found" in str(exc).lower():
                     log.debug("Container already removed", container_id=c_info.container_id)
                 else:
-                    log.error("Failed to remove container", container_id=c_info.container_id, error=str(exc))
+                    log.error(
+                        "Failed to remove container",
+                        container_id=c_info.container_id,
+                        error=str(exc),
+                    )
 
         self._containers.pop(agent_id, None)
         self._scaling_cooldown.pop(agent_id, None)
@@ -307,7 +314,9 @@ class AgentRuntime:
                 restarted.append(c_info.container_id)
                 log.info("Container restarted", container_id=c_info.container_id)
             except Exception as exc:
-                log.error("Failed to restart container", container_id=c_info.container_id, error=str(exc))
+                log.error(
+                    "Failed to restart container", container_id=c_info.container_id, error=str(exc)
+                )
 
         return restarted
 
@@ -355,7 +364,9 @@ class AgentRuntime:
                 container = docker.containers.get(c_info.container_id)
                 raw = container.logs(tail=tail, timestamps=True).decode("utf-8", errors="replace")
             except Exception as exc:
-                log.warning("Failed to fetch logs", container_id=c_info.container_id, error=str(exc))
+                log.warning(
+                    "Failed to fetch logs", container_id=c_info.container_id, error=str(exc)
+                )
                 continue
 
             for line in raw.splitlines():
@@ -432,13 +443,15 @@ class AgentRuntime:
             else:
                 self._health_failures[agent_id] = 0
 
-            container_statuses.append({
-                "container_id": c_info.container_id,
-                "status": c_info.status,
-                "healthy": healthy,
-                "cpu_percent": c_info.cpu_percent,
-                "memory_mb": c_info.memory_mb,
-            })
+            container_statuses.append(
+                {
+                    "container_id": c_info.container_id,
+                    "status": c_info.status,
+                    "healthy": healthy,
+                    "cpu_percent": c_info.cpu_percent,
+                    "memory_mb": c_info.memory_mb,
+                }
+            )
 
         return {
             "agent_id": agent_id,
@@ -456,10 +469,12 @@ class AgentRuntime:
             c_info.memory_mb = round(mem_usage / (1024 * 1024), 2)
 
             # CPU
-            cpu_delta = stats.get("cpu_stats", {}).get("cpu_usage", {}).get("total_usage", 0) - \
-                stats.get("precpu_stats", {}).get("cpu_usage", {}).get("total_usage", 0)
-            sys_delta = stats.get("cpu_stats", {}).get("system_cpu_usage", 0) - \
-                stats.get("precpu_stats", {}).get("system_cpu_usage", 0)
+            cpu_delta = stats.get("cpu_stats", {}).get("cpu_usage", {}).get(
+                "total_usage", 0
+            ) - stats.get("precpu_stats", {}).get("cpu_usage", {}).get("total_usage", 0)
+            sys_delta = stats.get("cpu_stats", {}).get("system_cpu_usage", 0) - stats.get(
+                "precpu_stats", {}
+            ).get("system_cpu_usage", 0)
             n_cpus = stats.get("cpu_stats", {}).get("online_cpus", 1) or 1
 
             if sys_delta > 0 and cpu_delta > 0:
@@ -471,7 +486,9 @@ class AgentRuntime:
             _metrics.CONTAINER_CPU.labels(container_id=c_info.container_id).set(c_info.cpu_percent)
             _metrics.CONTAINER_MEMORY.labels(container_id=c_info.container_id).set(c_info.memory_mb)
         except Exception as exc:
-            log.debug("Failed to update resource stats", container_id=c_info.container_id, error=str(exc))
+            log.debug(
+                "Failed to update resource stats", container_id=c_info.container_id, error=str(exc)
+            )
 
     # ── Auto-scaling ──────────────────────────────────────────────
 
@@ -505,9 +522,15 @@ class AgentRuntime:
             replicas=current_replicas,
         )
 
-        if avg_cpu > self.settings.scale_target_cpu and current_replicas < self.settings.max_replicas:
+        if (
+            avg_cpu > self.settings.scale_target_cpu
+            and current_replicas < self.settings.max_replicas
+        ):
             return self._scale_up(agent_id, current_replicas + 1)
-        elif avg_cpu < self.settings.scale_target_cpu * 0.3 and current_replicas > self.settings.min_replicas:
+        elif (
+            avg_cpu < self.settings.scale_target_cpu * 0.3
+            and current_replicas > self.settings.min_replicas
+        ):
             return self._scale_down(agent_id)
         return DeploymentStatus.DEPLOYED
 
@@ -542,7 +565,9 @@ class AgentRuntime:
         """Add a replica for the given agent."""
         containers = self._containers.get(agent_id, [])
         if not containers:
-            raise ScalingError(f"Cannot scale up {agent_id!r}: no existing containers to template from.")
+            raise ScalingError(
+                f"Cannot scale up {agent_id!r}: no existing containers to template from."
+            )
 
         # Use the first container as a template
         template = containers[0]

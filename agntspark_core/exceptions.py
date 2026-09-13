@@ -175,8 +175,7 @@ class LLMUnsupportedProviderError(LLMError):
 
     def __init__(self, provider: str) -> None:
         super().__init__(
-            f"Unsupported LLM provider: {provider!r}. "
-            f"Supported: openai, anthropic, google.",
+            f"Unsupported LLM provider: {provider!r}. Supported: openai, anthropic, google.",
             code="LLM_UNSUPPORTED_PROVIDER",
             details={"provider": provider, "supported": ["openai", "anthropic", "google"]},
         )
@@ -192,7 +191,7 @@ class LLMResponseError(LLMError):
 # ── Runtime / container errors ────────────────────────────────────────
 
 
-class RuntimeError_(AgntSparkError):  # noqa: N818 — avoid shadowing builtin
+class RuntimeError_(AgntSparkError):  # noqa: N801, N818 — avoid shadowing builtin
     """Base class for container-runtime errors."""
 
     def __init__(

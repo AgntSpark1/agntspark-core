@@ -18,7 +18,6 @@ import sys
 
 from agntspark_core import Agent, AgentConfig, LLMConfig, LLMProvider
 
-
 # ── Define tools ──────────────────────────────────────────────────────
 
 
@@ -83,11 +82,14 @@ def main() -> int:
         ),
     )
 
-    agent = Agent(config, tools={
-        "get_weather": get_weather,
-        "get_stock_price": get_stock_price,
-        "calculate": calculate,
-    })
+    agent = Agent(
+        config,
+        tools={
+            "get_weather": get_weather,
+            "get_stock_price": get_stock_price,
+            "calculate": calculate,
+        },
+    )
 
     agent.init()
     agent.start()

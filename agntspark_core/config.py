@@ -15,7 +15,6 @@ import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 # ── Enums ─────────────────────────────────────────────────────────────
 
 
@@ -32,8 +31,7 @@ class LLMProvider(str, Enum):
             return cls(value.lower().strip())
         except ValueError as exc:
             raise ValueError(
-                f"Unknown LLM provider {value!r}. "
-                f"Supported: {[p.value for p in cls]}"
+                f"Unknown LLM provider {value!r}. Supported: {[p.value for p in cls]}"
             ) from exc
 
 
@@ -230,6 +228,8 @@ class ConfigLoader:
     @classmethod
     def load_agent_configs(cls, path: str | Path) -> list[AgentConfig]:
         """Load multiple agent configs from a YAML file."""
+        from .exceptions import ConfigError
+
         data = cls.load_yaml(path)
         if "agents" not in data:
             raise ConfigError("Config file must contain an 'agents' key.")

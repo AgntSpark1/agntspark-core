@@ -16,27 +16,27 @@ import asyncio
 import inspect
 import json
 import time
-from collections.abc import Callable, Awaitable
 from dataclasses import dataclass, field
-from enum import Enum
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import structlog
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
+from . import metrics as _metrics
 from .config import AgentConfig, AgentState, LLMProvider
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 from .exceptions import (
     AgentAlreadyRunningError,
     AgentError,
     AgentHealthCheckError,
     AgentNotInitializedError,
     AgentNotRunningError,
-    AgentTimeoutError,
     LLMProviderNotConfiguredError,
     LLMResponseError,
     LLMUnsupportedProviderError,
 )
-from . import metrics as _metrics
 
 log = structlog.get_logger(__name__)
 
@@ -93,7 +93,7 @@ class ConversationMemory:
     def add(self, message: Message) -> None:
         self._messages.append(message)
         if len(self._messages) > self._max:
-            self._messages = self._messages[-self._max:]
+            self._messages = self._messages[-self._max :]
 
     def messages(self) -> list[Message]:
         return list(self._messages)
@@ -165,9 +165,7 @@ class AnthropicClient:
         try:
             from anthropic import Anthropic
         except ImportError as exc:
-            raise ImportError(
-                "Install the 'anthropic' package to use this provider."
-            ) from exc
+            raise ImportError("Install the 'anthropic' package to use this provider.") from exc
 
         self._client = Anthropic(api_key=config.llm.api_key)
         self._model = config.llm.model
@@ -216,9 +214,7 @@ class GoogleClient:
         try:
             from google import genai
         except ImportError as exc:
-            raise ImportError(
-                "Install the 'google-genai' package to use this provider."
-            ) from exc
+            raise ImportError("Install the 'google-genai' package to use this provider.") from exc
 
         self._client = genai.Client(api_key=config.llm.api_key)
         self._model = config.llm.model
@@ -309,8 +305,11 @@ class Agent:
         self.config = config
         self.agent_id = config.agent_id or config.name
         self._state = AgentState.CREATED
-        self._memory = ConversationMemory(max_history=config.memory.max_history) \
-            if config.memory.enabled else None
+        self._memory = (
+            ConversationMemory(max_history=config.memory.max_history)
+            if config.memory.enabled
+            else None
+        )
         self._tools = dict(tools) if tools else {}
         self._llm: LLMClient | None = None
         self._created_at = time.time()
@@ -426,8 +425,7 @@ class Agent:
         checks["tools"] = list(self._tools.keys())
 
         healthy = (
-            self._state in (AgentState.RUNNING, AgentState.INITIALIZED)
-            and self._llm is not None
+            self._state in (AgentState.RUNNING, AgentState.INITIALIZED) and self._llm is not None
         )
         checks["healthy"] = healthy
 
@@ -436,7 +434,9 @@ class Agent:
 
         if not healthy and self._state == AgentState.RUNNING:
             _metrics.record_error("health_check")
-            raise AgentHealthCheckError(self.agent_id, f"State={self._state}, llm={self._llm is not None}")
+            raise AgentHealthCheckError(
+                self.agent_id, f"State={self._state}, llm={self._llm is not None}"
+            )
 
         return checks
 
@@ -486,15 +486,19 @@ class Agent:
         if self._memory is not None:
             self._memory.add(Message(role="user", content=user_input))
 
-        messages = self._memory.to_dicts() if self._memory else [
-            {"role": "system", "content": self.config.system_prompt},
-            {"role": "user", "content": user_input},
-        ]
+        messages = (
+            self._memory.to_dicts()
+            if self._memory
+            else [
+                {"role": "system", "content": self.config.system_prompt},
+                {"role": "user", "content": user_input},
+            ]
+        )
 
         with _metrics.track_execution(self.agent_id):
             try:
                 response = self._llm.chat(messages, **kwargs)  # type: ignore[union-attr]
-            except Exception as exc:
+            except Exception:
                 _metrics.record_error("llm")
                 self._set_state(AgentState.ERROR)
                 raise

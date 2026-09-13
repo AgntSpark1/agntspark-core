@@ -8,11 +8,13 @@ existing FastAPI app.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from contextlib import contextmanager
 from functools import wraps
 from time import perf_counter
-from typing import Any, Iterator
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
 
 from prometheus_client import (
     CollectorRegistry,
@@ -126,12 +128,15 @@ def record_agent_lifecycle(transition: str) -> Callable:
         @record_agent_lifecycle("start")
         def start_agent(self): ...
     """
+
     def decorator(fn: Callable) -> Callable:
         @wraps(fn)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             AGENTS_TOTAL.labels(transition=transition).inc()
             return fn(*args, **kwargs)
+
         return wrapper
+
     return decorator
 
 
@@ -188,11 +193,13 @@ def record_error(category: str) -> None:
 
 def set_build_info(version: str, commit: str, build_date: str) -> None:
     """Populate the build info metric."""
-    INFO.info({
-        "version": version,
-        "commit": commit,
-        "build_date": build_date,
-    })
+    INFO.info(
+        {
+            "version": version,
+            "commit": commit,
+            "build_date": build_date,
+        }
+    )
 
 
 def export() -> bytes:

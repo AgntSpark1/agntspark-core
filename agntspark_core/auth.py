@@ -192,9 +192,10 @@ def require_permission(permission: str) -> Any:  # FastAPI dependency factory
         @app.post("/agents", dependencies=[Depends(require_permission("agent:create"))])
         def create_agent(...): ...
     """
+
     def _check(
         request: Request,
-        key: APIKey = Depends(require_auth),
+        key: APIKey = Depends(require_auth),  # noqa: B008 — FastAPI dependency idiom
     ) -> APIKey:
         store = get_api_key_store(request)
         try:

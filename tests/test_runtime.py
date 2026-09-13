@@ -21,7 +21,11 @@ def _make_mock_container(container_id: str, name: str, agent_id: str, replica: s
     container.name = name
     container.status = "running"
     container.image.tags = ["agntspark/agent-runtime:latest"]
-    container.labels = {"agntspark.agent_id": agent_id, "agntspark.name": agent_id, "agntspark.replica": replica}
+    container.labels = {
+        "agntspark.agent_id": agent_id,
+        "agntspark.name": agent_id,
+        "agntspark.replica": replica,
+    }
     container.attrs = {"NetworkSettings": {"IPAddress": "172.17.0.2", "Ports": {}}}
     container.reload.return_value = None
     container.logs.return_value = (
@@ -58,7 +62,9 @@ class TestDeploy:
         result = runtime.deploy(agent_config)
 
         assert len(result) == 1
-        assert mock_docker.containers.run.call_args.kwargs["image"] == "agntspark/agent-runtime:latest"
+        assert (
+            mock_docker.containers.run.call_args.kwargs["image"] == "agntspark/agent-runtime:latest"
+        )
 
     def test_deploy_uses_custom_image_override(self, runtime, mock_docker, agent_config) -> None:
         container = _make_mock_container("def456", "agntspark-test-agent-0", "test-agent")
@@ -72,7 +78,9 @@ class TestDeploy:
         with pytest.raises(ScalingError):
             runtime.deploy(agent_config, replicas=0)
 
-    def test_ip_address_read_from_user_defined_network(self, runtime, mock_docker, agent_config) -> None:
+    def test_ip_address_read_from_user_defined_network(
+        self, runtime, mock_docker, agent_config
+    ) -> None:
         # Docker leaves the top-level IPAddress empty for user-defined networks.
         container = _make_mock_container("fed789", "agntspark-test-agent-0", "test-agent")
         container.attrs = {
@@ -93,7 +101,9 @@ class TestDeploy:
 
 
 class TestLogs:
-    def test_get_logs_parses_docker_timestamped_lines(self, runtime, mock_docker, agent_config) -> None:
+    def test_get_logs_parses_docker_timestamped_lines(
+        self, runtime, mock_docker, agent_config
+    ) -> None:
         container = _make_mock_container("abc123", "agntspark-test-agent-0", "test-agent")
         mock_docker.containers.run.return_value = container
         runtime.deploy(agent_config)
@@ -123,7 +133,9 @@ class TestScale:
         assert status == DeploymentStatus.SCALED_UP
         assert len(runtime.get_containers("test-agent")) == 2
 
-    def test_scale_down_removes_replica_but_keeps_one(self, runtime, mock_docker, agent_config) -> None:
+    def test_scale_down_removes_replica_but_keeps_one(
+        self, runtime, mock_docker, agent_config
+    ) -> None:
         c0 = _make_mock_container("aaa111", "agntspark-test-agent-0", "test-agent", "0")
         c1 = _make_mock_container("bbb222", "agntspark-test-agent-1", "test-agent", "1")
         mock_docker.containers.run.side_effect = [c0, c1]
