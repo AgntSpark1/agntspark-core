@@ -165,6 +165,33 @@ class AgentRuntime:
         )
         return containers
 
+    #: Linux capabilities agent containers keep: Docker's defaults minus the ones
+    #: a hosted agent has no use for (NET_RAW for spoofing/ping, MKNOD,
+    #: SYS_CHROOT, AUDIT_WRITE, SETPCAP, SETFCAP). Still enough for images that
+    #: start as root and drop to a service user, such as nginx.
+    AGENT_CAPABILITIES: tuple[str, ...] = (
+        "CHOWN",
+        "DAC_OVERRIDE",
+        "FOWNER",
+        "FSETID",
+        "KILL",
+        "SETGID",
+        "SETUID",
+        "NET_BIND_SERVICE",
+    )
+    #: Caps runaway process creation (fork bombs) per container.
+    AGENT_PIDS_LIMIT = 512
+
+    @classmethod
+    def _isolation_options(cls) -> dict[str, Any]:
+        """``docker run`` options applied to every agent container."""
+        return {
+            "cap_drop": ["ALL"],
+            "cap_add": list(cls.AGENT_CAPABILITIES),
+            "security_opt": ["no-new-privileges:true"],
+            "pids_limit": cls.AGENT_PIDS_LIMIT,
+        }
+
     def _create_and_start_container(
         self,
         config: AgentConfig,
@@ -198,12 +225,14 @@ class AgentRuntime:
                 detach=True,
                 ports=ports,
                 mem_limit=config.resources.memory_limit,
+                memswap_limit=config.resources.memory_limit,  # no swap beyond the limit
                 cpu_quota=int(float(config.resources.cpu_limit) * 100000),
                 labels={
                     "agntspark.agent_id": agent_id,
                     "agntspark.name": config.name,
                     "agntspark.replica": str(replica_idx),
                 },
+                **self._isolation_options(),
             )
         except Exception as exc:
             raise ContainerStartError(container_name, str(exc)) from exc
@@ -575,16 +604,31 @@ class AgentRuntime:
         replica_idx = len(containers)
 
         try:
+            # A new replica must match the existing ones: the agent's settings
+            # and secrets (e.g. its LLM key) live in the container env, and
+            # the resource limits are part of tenant isolation.
+            source = docker.containers.get(template.container_id)
+            source_config = source.attrs.get("Config") or {}
+            host_config = source.attrs.get("HostConfig") or {}
+            memory = host_config.get("Memory") or None
             container = docker.containers.run(
                 image=template.image,
                 name=f"agntspark-{agent_id}-{replica_idx}",
+                environment=source_config.get("Env") or [],
                 network=self.settings.docker_network,
                 detach=True,
                 ports={"8080/tcp": None},
+                mem_limit=memory,
+                memswap_limit=memory,
+                cpu_quota=host_config.get("CpuQuota") or None,
                 labels={
                     "agntspark.agent_id": agent_id,
+                    "agntspark.name": (source_config.get("Labels") or {}).get(
+                        "agntspark.name", agent_id
+                    ),
                     "agntspark.replica": str(replica_idx),
                 },
+                **self._isolation_options(),
             )
             container.reload()
             c_info = self._build_container_info(container, agent_id, agent_id)
