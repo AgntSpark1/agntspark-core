@@ -34,6 +34,20 @@ class LLMProvider(str, Enum):
                 f"Unknown LLM provider {value!r}. Supported: {[p.value for p in cls]}"
             ) from exc
 
+    @classmethod
+    def for_model(cls, model: str) -> LLMProvider:
+        """Best guess at the provider serving ``model`` (``claude-*`` → Anthropic, …).
+
+        Anything unrecognised is treated as OpenAI-compatible, which also covers
+        self-hosted endpoints reached through ``LLMConfig.base_url``.
+        """
+        name = model.lower().strip()
+        if name.startswith("claude"):
+            return cls.ANTHROPIC
+        if name.startswith(("gemini", "models/gemini")):
+            return cls.GOOGLE
+        return cls.OPENAI
+
 
 class AgentState(str, Enum):
     """Lifecycle states an agent can occupy."""

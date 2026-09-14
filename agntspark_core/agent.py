@@ -24,9 +24,6 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 
 from . import metrics as _metrics
 from .config import AgentConfig, AgentState, LLMProvider
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 from .exceptions import (
     AgentAlreadyRunningError,
     AgentError,
@@ -37,6 +34,9 @@ from .exceptions import (
     LLMResponseError,
     LLMUnsupportedProviderError,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 log = structlog.get_logger(__name__)
 
@@ -103,6 +103,23 @@ class ConversationMemory:
 
     def clear(self) -> None:
         self._messages.clear()
+
+    def to_llm_messages(self) -> list[dict[str, str]]:
+        """The history in a shape every provider's chat API accepts.
+
+        Providers only take system/user/assistant turns here — a bare
+        ``"tool"`` role needs provider-specific call ids — so tool results
+        are sent as a user turn.
+        """
+        out: list[dict[str, str]] = []
+        for m in self._messages:
+            if m.role == "tool":
+                out.append(
+                    {"role": "user", "content": f"Tool {m.tool_name!r} returned:\n{m.content}"}
+                )
+            else:
+                out.append({"role": m.role, "content": m.content})
+        return out
 
 
 # ── LLM provider abstraction ─────────────────────────────────────────
@@ -487,7 +504,7 @@ class Agent:
             self._memory.add(Message(role="user", content=user_input))
 
         messages = (
-            self._memory.to_dicts()
+            self._memory.to_llm_messages()
             if self._memory
             else [
                 {"role": "system", "content": self.config.system_prompt},
@@ -513,8 +530,11 @@ class Agent:
                 tool_name=tool_result.tool,
             )
             if self._memory is not None:
+                # Keep the assistant's tool call in the transcript so the
+                # follow-up reads as a coherent conversation.
+                self._memory.add(Message(role="assistant", content=response))
                 self._memory.add(tool_msg)
-                messages = self._memory.to_dicts()
+                messages = self._memory.to_llm_messages()
             else:
                 messages.append({"role": "user", "content": f"Tool result: {tool_result.output}"})
 

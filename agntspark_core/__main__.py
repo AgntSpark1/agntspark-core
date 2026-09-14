@@ -29,6 +29,15 @@ def main() -> int:
     health_cmd = sub.add_parser("health", help="Run a health check.")
     health_cmd.add_argument("--agent-id", type=str, help="Agent ID to check.")
 
+    # serve
+    serve_cmd = sub.add_parser(
+        "serve", help="Serve this agent over HTTP (runtime contract v1: /health, /invoke)."
+    )
+    serve_cmd.add_argument("--host", default="0.0.0.0", help="Bind address.")
+    serve_cmd.add_argument(
+        "--port", type=int, default=None, help="Port (default: $PORT, else 8080)."
+    )
+
     args = parser.parse_args()
 
     if args.command == "version":
@@ -46,6 +55,12 @@ def main() -> int:
     if args.command == "health":
         print("Health check requires a running runtime. Start the server first.")
         return 1
+
+    if args.command == "serve":
+        from .server import serve
+
+        serve(host=args.host, port=args.port)
+        return 0
 
     parser.print_help()
     return 0
