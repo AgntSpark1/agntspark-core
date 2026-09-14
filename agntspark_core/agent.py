@@ -40,6 +40,9 @@ if TYPE_CHECKING:
 
 log = structlog.get_logger(__name__)
 
+#: Tool calls ``Agent.run`` will follow in a single turn before returning.
+MAX_TOOL_ROUNDS = 5
+
 
 # ── Protocols & tool support ─────────────────────────────────────────
 
@@ -493,8 +496,9 @@ class Agent:
 
         If the agent has memory enabled, prior messages are included
         automatically.  If the LLM response contains a JSON tool call
-        (``{"tool": "...", "args": {...}}``), the tool is invoked
-        and the result is fed back into the LLM for a final answer.
+        (``{"tool": "...", "args": {...}}``), the tool is invoked and the
+        result is fed back into the LLM — repeatedly, up to
+        :data:`MAX_TOOL_ROUNDS` times — until it answers.
         """
         if self._state != AgentState.RUNNING:
             raise AgentNotRunningError(self.agent_id)
@@ -520,10 +524,13 @@ class Agent:
                 self._set_state(AgentState.ERROR)
                 raise
 
-        # Check for tool-call in the response
+        # Feed tool results back until the model answers. Bounded, so a model
+        # that keeps asking for tools can't spin forever; after the last round
+        # its reply is returned as-is.
         tool_result = self._maybe_parse_tool_call(response)
-        if tool_result is not None:
-            # Feed tool result back
+        rounds = 0
+        while tool_result is not None and rounds < MAX_TOOL_ROUNDS:
+            rounds += 1
             tool_msg = Message(
                 role="tool",
                 content=tool_result.output,
@@ -536,6 +543,7 @@ class Agent:
                 self._memory.add(tool_msg)
                 messages = self._memory.to_llm_messages()
             else:
+                messages.append({"role": "assistant", "content": response})
                 messages.append({"role": "user", "content": f"Tool result: {tool_result.output}"})
 
             try:
@@ -543,6 +551,7 @@ class Agent:
             except Exception as exc:
                 _metrics.record_error("llm")
                 raise LLMResponseError(f"LLM error during tool follow-up: {exc}") from exc
+            tool_result = self._maybe_parse_tool_call(response)
 
         # Store assistant response
         if self._memory is not None:
