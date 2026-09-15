@@ -14,7 +14,10 @@ from agntspark_core import (
     LLMConfig,
     LLMProvider,
 )
+from agntspark_core import agent as agent_module
+from agntspark_core import metrics as core_metrics
 from agntspark_core.agent import ConversationMemory, Message, ToolResult
+from agntspark_core.exceptions import LLMProviderNotConfiguredError
 
 # ── Fixtures ──────────────────────────────────────────────────────────
 
@@ -37,17 +40,20 @@ def mock_config() -> AgentConfig:
 
 
 class MockLLMClient:
-    """A mock LLM client that returns canned responses."""
+    """A mock LLM client that replies from a script.
 
-    def __init__(self, response: str = "Mock response") -> None:
-        self.response = response
+    Responses come back in order; the last one repeats once the script runs out.
+    """
+
+    def __init__(self, response: str | list[str] = "Mock response") -> None:
+        self.responses = [response] if isinstance(response, str) else list(response)
         self.call_count = 0
         self.last_messages: list[dict[str, str]] = []
 
     def chat(self, messages: list[dict[str, str]], **kwargs) -> str:
         self.call_count += 1
         self.last_messages = messages
-        return self.response
+        return self.responses[min(self.call_count, len(self.responses)) - 1]
 
 
 @pytest.fixture
@@ -56,10 +62,14 @@ def mock_llm() -> MockLLMClient:
 
 
 @pytest.fixture
-def agent_with_mock(mock_config: AgentConfig, mock_llm: MockLLMClient) -> Agent:
+def agent_with_mock(
+    mock_config: AgentConfig, mock_llm: MockLLMClient, monkeypatch: pytest.MonkeyPatch
+) -> Agent:
+    # Stand in for the provider SDK wherever the agent builds its client
+    # (init and restart), so the real lifecycle runs without an API key.
+    monkeypatch.setattr(agent_module, "_build_llm_client", lambda config: mock_llm)
     agent = Agent(mock_config)
-    agent._llm = mock_llm  # type: ignore[attr-defined] — inject mock
-    agent._state = AgentState.INITIALIZED
+    agent.init()
     return agent
 
 
@@ -74,14 +84,22 @@ class TestAgentLifecycle:
         assert not agent.is_running
         assert agent.uptime >= 0
 
-    def test_agent_init(self, mock_config: AgentConfig) -> None:
+    def test_agent_init(self, agent_with_mock: Agent, mock_llm: MockLLMClient) -> None:
+        assert agent_with_mock.state == AgentState.INITIALIZED
+        assert agent_with_mock._llm is mock_llm  # type: ignore[attr-defined]
+        # The system prompt seeds the conversation memory.
+        [system] = agent_with_mock.memory.messages()  # type: ignore[union-attr]
+        assert system.role == "system"
+        assert system.content == "You are a test assistant."
+
+    def test_init_without_api_key_fails_clearly(
+        self, mock_config: AgentConfig, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
         agent = Agent(mock_config)
-        # init() tries to build an LLM client, which will fail without API key.
-        # We test the state transition with a mock.
-        agent._llm = MockLLMClient()  # type: ignore[attr-defined]
-        agent.init()
-        # init() calls _build_llm_client which will fail — test separately
-        # This just verifies state is CREATED initially
+        with pytest.raises(LLMProviderNotConfiguredError):
+            agent.init()
+        assert agent.state == AgentState.CREATED
 
     def test_start_agent(self, agent_with_mock: Agent) -> None:
         agent_with_mock.start()
@@ -105,8 +123,13 @@ class TestAgentLifecycle:
 
     def test_restart(self, agent_with_mock: Agent) -> None:
         agent_with_mock.start()
+        active_before = core_metrics.AGENTS_ACTIVE._value.get()
+
         agent_with_mock.restart()
+
         assert agent_with_mock.is_running
+        # A restarted agent is still one active agent, not two.
+        assert core_metrics.AGENTS_ACTIVE._value.get() == active_before
 
 
 # ── Health check tests ────────────────────────────────────────────────
@@ -233,17 +256,18 @@ class TestAgentRun:
         assert messages[3].role == "user"
         assert messages[3].content == "Second message"
 
-    def test_tool_call_parsing(self, agent_with_mock: Agent) -> None:
-        mock_llm = MockLLMClient(  # type: ignore[fixture]
-            response='```json\n{"tool": "adder", "args": {"a": 1, "b": 2}}\n```'
-        )
-        agent_with_mock._llm = mock_llm  # type: ignore[attr-defined]
+    def test_tool_call_parsing(self, agent_with_mock: Agent, mock_llm: MockLLMClient) -> None:
+        # The first reply asks for the tool; the second answers with its result.
+        mock_llm.responses = [
+            '```json\n{"tool": "adder", "args": {"a": 1, "b": 2}}\n```',
+            "The answer is 3.",
+        ]
         agent_with_mock.register_tool("adder", lambda a=0, b=0: str(a + b))
         agent_with_mock.start()
 
-        # First call returns the tool-call JSON, second returns final
-        mock_llm.response = "The answer is 3."
-        agent_with_mock.run("Add 1 and 2")
-        # The mock returns the fixed response; the tool call is parsed
-        # and a second LLM call is made.
+        assert agent_with_mock.run("Add 1 and 2") == "The answer is 3."
         assert mock_llm.call_count == 2
+        assert mock_llm.last_messages[-1] == {
+            "role": "user",
+            "content": "Tool 'adder' returned:\n3",
+        }

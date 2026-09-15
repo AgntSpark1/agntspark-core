@@ -410,16 +410,16 @@ class Agent:
             raise AgentNotInitializedError(self.agent_id)
 
         log.info("Restarting agent", agent_id=self.agent_id)
+        # Checked before the state changes: the old code tested it afterwards,
+        # never decremented, and counted a restarted agent as active twice.
+        if self._state == AgentState.RUNNING:
+            _metrics.AGENTS_ACTIVE.dec()
         self._set_state(AgentState.RESTARTING)
         _metrics.AGENTS_TOTAL.labels(transition="restart").inc()
 
-        if self._state == AgentState.RUNNING or self._memory is not None:
-            # Don't clear memory on restart — preserve context
-            pass
-
+        # Memory is kept, so the conversation carries on after the restart.
         self._llm = None
         self._set_state(AgentState.STOPPED)
-        _metrics.AGENTS_ACTIVE.dec() if self._state == AgentState.RUNNING else None
 
         self._llm = _build_llm_client(self.config)
         self._set_state(AgentState.RUNNING)
