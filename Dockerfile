@@ -1,6 +1,6 @@
 # ── AgntSpark Agent Runtime Image (agntspark/agent-runtime) ───────────
 # Base image for every agent the platform hosts. It serves runtime contract
-# v1 (GET /health, POST /invoke — see agntspark_core/server.py) on $PORT.
+# v1 (GET /, GET /health, POST /invoke — see agntspark_core/server.py) on $PORT.
 # Official templates build FROM this image and add agent.yaml plus their tool
 # modules under /template.
 # ─────────────────────────────────────────────────────────────────────

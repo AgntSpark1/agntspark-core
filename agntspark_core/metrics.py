@@ -1,9 +1,9 @@
 """Prometheus metrics exporter for AgntSpark Core.
 
 Exposes counters, gauges, and histograms covering agent lifecycle events,
-LLM call latency, error rates, and resource utilisation.  Designed to be
-scraped by Prometheus via a dedicated HTTP endpoint or mounted inside an
-existing FastAPI app.
+LLM call latency, error rates, and resource utilisation.  ``export()``
+returns the Prometheus text exposition for the process-local registry.
+The CLI ``agntspark metrics`` prints that payload to stdout.
 """
 
 from __future__ import annotations

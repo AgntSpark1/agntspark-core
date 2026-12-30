@@ -83,10 +83,11 @@ class Message:
 
 
 class ConversationMemory:
-    """Simple in-memory conversation buffer.
+    """In-process conversation buffer.
 
-    For production use, swap in a Redis-backed store via
-    :class:`~agntspark_core.config.MemoryConfig`.
+    History lives in this list only. :class:`~agntspark_core.config.MemoryConfig`
+    supplies ``enabled`` and ``max_history``; its ``backend``, ``redis_url``,
+    and ``ttl_seconds`` fields are unused.
     """
 
     def __init__(self, max_history: int = 50) -> None:

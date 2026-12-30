@@ -1,7 +1,8 @@
-"""API key authentication and authorisation for AgntSpark Core.
+"""API key authentication and authorisation helpers for AgntSpark Core.
 
-Supports static API-key validation, role-based access control, and seamless
-integration with FastAPI via a dependency callable.
+Static API-key validation, role checks, and FastAPI dependencies
+(``require_auth``, ``require_permission``) for applications that opt in.
+The runtime-contract server in ``agntspark_core.server`` leaves them unregistered.
 """
 
 from __future__ import annotations
