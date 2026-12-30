@@ -17,21 +17,26 @@ def main() -> int:
     sub.add_parser("version", help="Print the version and exit.")
 
     # metrics
-    metrics_cmd = sub.add_parser("metrics", help="Export Prometheus metrics.")
+    metrics_cmd = sub.add_parser(
+        "metrics", help="Print Prometheus metrics for this process to stdout."
+    )
     metrics_cmd.add_argument(
         "--port",
         type=int,
         default=9090,
-        help="Port for the metrics HTTP endpoint.",
+        help="Accepted for compatibility; ignored. Metrics are printed to stdout.",
     )
 
     # health
-    health_cmd = sub.add_parser("health", help="Run a health check.")
-    health_cmd.add_argument("--agent-id", type=str, help="Agent ID to check.")
+    health_cmd = sub.add_parser(
+        "health",
+        help="Placeholder: always exits 1. Use GET /health on a running serve process.",
+    )
+    health_cmd.add_argument("--agent-id", type=str, help="Unused. Agent ID to check.")
 
     # serve
     serve_cmd = sub.add_parser(
-        "serve", help="Serve this agent over HTTP (runtime contract v1: /health, /invoke)."
+        "serve", help="Serve this agent over HTTP (runtime contract v1: /, /health, /invoke)."
     )
     serve_cmd.add_argument("--host", default="0.0.0.0", help="Bind address.")
     serve_cmd.add_argument(

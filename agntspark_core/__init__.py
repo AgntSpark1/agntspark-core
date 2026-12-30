@@ -1,7 +1,7 @@
 """AgntSpark Core — Agent runtime engine for the AgntSpark hosting platform.
 
-Production-grade agent lifecycle management, multi-provider LLM integration,
-container deployment, auto-scaling, and multi-agent orchestration.
+Agent lifecycle management, multi-provider LLM integration, Docker container
+deployment, CPU-based auto-scaling helpers, and multi-agent orchestration.
 """
 
 from __future__ import annotations

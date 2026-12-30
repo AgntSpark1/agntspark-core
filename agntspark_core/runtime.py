@@ -4,10 +4,12 @@ The :class:`AgentRuntime` sits between the :class:`~agntspark_core.agent.Agent`
 abstraction and the underlying container engine (Docker).  It is responsible
 for:
 
-* Packaging an agent into a deployable container image.
-* Starting, stopping, and removing agent containers.
+* Starting, stopping, restarting, and removing agent containers from an
+  existing image (default ``agntspark/agent-runtime:latest``).
 * Polling container health and resource usage.
-* Auto-scaling agent replicas based on CPU utilisation.
+* Manual replica changes and CPU-based auto-scale decisions when a caller
+  invokes :meth:`AgentRuntime.auto_scale`.
+* Fetching container logs and rebuilding in-memory tracking from Docker labels.
 """
 
 from __future__ import annotations

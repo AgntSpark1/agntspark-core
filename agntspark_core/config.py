@@ -103,7 +103,12 @@ class LLMConfig(BaseModel):
 
 
 class MemoryConfig(BaseModel):
-    """Agent memory / conversation history settings."""
+    """Agent memory / conversation history settings.
+
+    ``Agent`` reads ``enabled`` and ``max_history`` only.  ``backend``,
+    ``redis_url``, and ``ttl_seconds`` are retained for config-file
+    compatibility and are not used by the in-process conversation buffer.
+    """
 
     enabled: bool = True
     backend: str = "redis"
@@ -165,7 +170,13 @@ class AgentConfig(BaseModel):
 class RuntimeSettings(BaseSettings):
     """Global runtime settings, populated from the environment.
 
-    Prefix: ``AGNTSPARK_`` — e.g. ``AGNTSPARK_DOCKER_SOCKET``
+    Prefix: ``AGNTSPARK_`` — e.g. ``AGNTSPARK_DOCKER_SOCKET``.
+
+    ``AgentRuntime`` reads ``docker_socket``, ``docker_image``,
+    ``docker_network``, ``auto_scale``, ``min_replicas``, ``max_replicas``,
+    and ``scale_target_cpu``.  The Kubernetes, auth, metrics-port, and
+    health-check interval fields are stored here and unused by the runtime
+    and by the contract server.
     """
 
     model_config = SettingsConfigDict(
@@ -178,6 +189,7 @@ class RuntimeSettings(BaseSettings):
     docker_socket: str = "unix:///var/run/docker.sock"
     docker_image: str = "agntspark/agent-runtime:latest"
     docker_network: str = "agntspark-net"
+    # Present on the settings object; AgentRuntime does not read these.
     kubernetes_namespace: str = "agntspark"
     kubernetes_config_path: str | None = None
     orchestration_mode: OrchestrationMode = OrchestrationMode.SEQUENTIAL

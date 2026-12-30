@@ -110,7 +110,7 @@ class AgentAlreadyRunningError(AgentError):
 
 
 class AgentNotRunningError(AgentError):
-    """Raised when stop() or restart() is called on a stopped agent."""
+    """Raised when an operation that requires RUNNING is attempted otherwise."""
 
     def __init__(self, agent_id: str) -> None:
         super().__init__(

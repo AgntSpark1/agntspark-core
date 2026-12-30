@@ -20,7 +20,6 @@ keywords = [
     "llm",
     "orchestration",
     "multi-agent",
-    "kubernetes",
     "docker",
     "openai",
     "anthropic",
@@ -96,14 +95,14 @@ where = ["."]
 include = ["agntspark_core*"]
 
 [tool.setuptools.package-data]
-agntspark_core = ["py.typed", "defaults.yaml"]
+agntspark_core = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-v --tb=short --strict-markers"
 markers = [
-    "integration: marks tests that require external services (Docker, Redis, LLM APIs)",
+    "integration: marks tests that require external services (Docker, LLM APIs)",
     "slow: marks tests that are slow to run",
 ]
 asyncio_mode = "auto"
